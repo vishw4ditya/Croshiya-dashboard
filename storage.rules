@@ -1,0 +1,20 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Replace YOUR_ADMIN_UID with the UID from Firebase Console -> Authentication -> Users
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == "YOUR_ADMIN_UID";
+    }
+
+    // Private customer payment screenshots: customer can only read/write their own folder; admin can read all
+    match /payment-screenshots/{userId}/{allPaths=**} {
+      allow read, write: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+    }
+
+    match /{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

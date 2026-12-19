@@ -1,0 +1,107 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Role-based admin check directly from the `users` collection
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Storefront public read, admin-only write
+    match /products/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /discounts/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /websiteContent/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Users collection (stores both customers and admins with distinct `role`)
+    match /users/{userId} {
+      // Users can read their own document; admins can read all
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == userId);
+
+      // Customers can register their own profile ONLY with role == 'customer'
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == 'customer';
+
+      // Users can update their own profile ONLY without changing their role; admins can update any user
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == resource.data.role
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Customers can submit reviews, orders, and custom requests; only admin can manage all
+    match /reviews/{id} {
+      allow read: if true;
+      allow create: if true;
+      allow update, delete: if isAdmin();
+    }
+
+    match /orders/{id} {
+      allow create: if true;
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /customOrders/{id} {
+      allow create: if true;
+      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    // Payment verification records
+    match /payments/{id} {
+      allow create: if isSignedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'VERIFICATION_PENDING';
+      allow read: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /paymentSettings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /utrLocks/{utr} {
+      allow read, write: if isAdmin();
+    }
+
+    // Admin-only collections
+    match /customers/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /inventoryHistory/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /settings/{id} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
